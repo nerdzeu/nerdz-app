@@ -1,0 +1,2 @@
+- A video you upload is no longer lost when you switch app or the connection drops while it is being converted.
+- The text says when a video is being converted, after the upload.

@@ -19,7 +19,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # NERDZ: the version of the next release, bumped before tagging it vX.Y.Z (the release workflow
 # checks it). The build number is MAJOR*1000000 + MINOR*1000 + PATCH, like tool/release.sh
 # computes it; F-Droid reads both from here.
-version: 1.0.26+1000026
+version: 1.0.27+1000027
 
 environment:
   sdk: ^3.14.3
