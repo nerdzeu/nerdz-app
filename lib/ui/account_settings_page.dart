@@ -324,7 +324,8 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> with DraftHol
         if (s.languages.isNotEmpty) ...[
           const _Section('Languages'),
           ListTile(
-            title: const Text('Language of the website'),
+            title: const Text('Language of my posts'),
+            subtitle: const Text('The default of a new post'),
             trailing: DropdownButton<String>(
               key: const ValueKey('setting-lang'),
               value: s.languages.contains(s.lang) ? s.lang : null,
@@ -333,8 +334,8 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> with DraftHol
             ),
           ),
           ListTile(
-            title: const Text('Language of my posts'),
-            subtitle: const Text('The default of a new post'),
+            title: const Text('Language of the website'),
+            subtitle: const Text('Its menus and texts'),
             trailing: DropdownButton<String>(
               key: const ValueKey('setting-boardLang'),
               value: s.languages.contains(s.boardLang) ? s.boardLang : null,

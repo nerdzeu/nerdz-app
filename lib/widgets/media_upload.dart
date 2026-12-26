@@ -50,6 +50,9 @@ String uploadPlaceholder(String name, int n) {
   return '![Uploading $clean… ($n)]()';
 }
 
+/// The placeholder [mark] once its file is sent, while the media host converts it (a video).
+String convertingPlaceholder(String mark) => mark.replaceFirst('![Uploading ', '![Converting ');
+
 /// [value] with [text] at its selection, as a paragraph of its own (a video's link must be
 /// alone on its line to be a player), the caret after it.
 TextEditingValue insertParagraph(TextEditingValue value, String text) {
@@ -92,9 +95,10 @@ TextEditingValue? replacePlaceholder(TextEditingValue value, String mark, String
   );
 }
 
-final _placeholder = RegExp(r'!\[Uploading [^\]\n]*… \(\d+\)\]\(\)');
+final _placeholder = RegExp(r'!\[(?:Uploading|Converting) [^\]\n]*… \(\d+\)\]\(\)');
 
-/// Whether [text] still holds the placeholder of a file being uploaded ([uploadPlaceholder]).
+/// Whether [text] still holds the placeholder of a file being uploaded ([uploadPlaceholder]) or
+/// converted ([convertingPlaceholder]).
 bool hasUploadPlaceholder(String text) => _placeholder.hasMatch(text);
 
 /// Says to wait when [text] still has uploads in progress: what is sent then would hold their
@@ -103,6 +107,42 @@ bool uploadsPending(BuildContext context, String text) {
   if (!hasUploadPlaceholder(text)) return false;
   showInfo(context, 'Wait for the uploads to finish');
   return true;
+}
+
+/// How many answers in a row can be missing before [waitConverted] gives up: about two minutes,
+/// more when the connection hangs. They are counted, not timed: the time the app spends suspended
+/// must not end the wait.
+const int maxMissedAnswers = 40;
+
+/// Whether [e] says nothing about the file: no connection, no answer in time, or a server that is
+/// restarting. Android closes the connections of an app left in the background.
+bool _isPassing(Object e) => e is! ApiException || e.status >= 500 || e.status == 429;
+
+/// Waits for [video] to be converted, which the media host does after the upload (about two
+/// seconds for each second of it), asking [fetch] every [every]. An answer that does not arrive is
+/// asked again: the video is already there. Null when [stop] says that nobody waits anymore.
+Future<MediaFile?> waitConverted(
+  MediaFile video,
+  Future<MediaFile> Function(String id) fetch, {
+  required bool Function() stop,
+  Duration every = const Duration(seconds: 3),
+}) async {
+  var m = video;
+  var missed = 0;
+  while (m.processing) {
+    await Future<void>.delayed(every);
+    if (stop()) return null;
+    try {
+      m = await fetch(m.id);
+      missed = 0;
+    } on Exception catch (e) {
+      if (!_isPassing(e)) rethrow;
+      if (++missed >= maxMissedAnswers) {
+        throw ApiException(0, 'No connection: the video is uploaded, find it later in the media of your profile');
+      }
+    }
+  }
+  return m;
 }
 
 int _placeholders = 0;
@@ -127,13 +167,16 @@ Future<void> uploadInto(BuildContext context, TextEditingController controller, 
       if (f.length > limit) {
         throw ApiException(413, '${f.name}: too large (max ${limit ~/ (1024 * 1024)} MB)');
       }
-      var m = await api.uploadMedia(f.name, f.length, f.open);
-      // a video is converted after the upload: a few seconds for each second of it
-      while (m.processing) {
-        await Future<void>.delayed(const Duration(seconds: 3));
-        if (gone()) return;
-        m = await api.mediaFile(m.id);
+      final sent = await api.uploadMedia(f.name, f.length, f.open);
+      if (gone()) return;
+      if (sent.processing) {
+        final mark = convertingPlaceholder(marks[i]);
+        final next = replacePlaceholder(controller.value, marks[i], mark);
+        if (next != null) controller.value = next;
+        marks[i] = mark;
       }
+      final m = await waitConverted(sent, api.mediaFile, stop: gone);
+      if (m == null) return;
       if (!m.ready) throw ApiException(0, '${f.name}: ${m.error.isEmpty ? 'the upload failed' : m.error}');
       text = m.markup(markdown: MessageFormat.markdown);
     } on Object catch (e) {

@@ -54,8 +54,9 @@ class _FakeApi extends NerdzApi {
       'surname': 'Galeone',
       'birthDate': '1990-02-28',
       'timezone': 'Europe/Rome',
-      'lang': 'en',
-      'boardLang': 'it',
+      // the posts in Italian, the menus of the website in English
+      'lang': 'it',
+      'boardLang': 'en',
       'viewonline': true,
       'biography': 'old bio',
       'interests': ['go'],
