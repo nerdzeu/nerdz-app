@@ -559,7 +559,8 @@ class Settings {
   String birthDate;
   String timezone;
 
-  /// The language of the website, and the one of the posts the user writes.
+  /// The language of the posts the user writes, and the one of the menus and the texts of the
+  /// website (its "Board" language).
   String lang;
   String boardLang;
 

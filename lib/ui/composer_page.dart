@@ -111,7 +111,7 @@ class _ComposerPageState extends State<ComposerPage> with AutomaticKeepAliveClie
       if (mounted && s.languages.isNotEmpty) {
         setState(() {
           _languages = s.languages;
-          _lang = s.languages.contains(s.boardLang) ? s.boardLang : s.languages.first;
+          _lang = s.languages.contains(s.lang) ? s.lang : s.languages.first;
         });
       }
     } on Object catch (_) {

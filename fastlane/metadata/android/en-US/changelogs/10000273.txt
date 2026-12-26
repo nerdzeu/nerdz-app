@@ -1,2 +1,3 @@
 - A video you upload is no longer lost when you switch app or the connection drops while it is being converted.
 - The text says when a video is being converted, after the upload.
+- A new post is in the language of your posts, not in the one of the menus of the website; the two were swapped in the settings too.
