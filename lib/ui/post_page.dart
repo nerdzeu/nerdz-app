@@ -156,7 +156,12 @@ class _PostPageState extends State<PostPage> with OnScreen, DraftHolder implemen
     _live = _center.events.listen(_onLive);
     _feed = _center.feed.listen((e) {
       final p = _post;
-      if (_loaded && onScreen && p != null && e.isNewCommentOn(p)) _loadSoon();
+      if (p == null) return;
+      if (_loaded && onScreen && e.isNewCommentOn(p)) _onComment(e);
+      if (_loaded && e.isCommentDeletedOn(p)) _onDeleted(e.hcid);
+      // below a post of a list, the list does it
+      if (!widget.inline && e.isEditOf(p)) unawaited(_loadEdited());
+      if (mounted && !widget.inline && onScreen && e.isDeletionOf(p)) showInfo(context, 'This post was deleted');
     });
     if (widget.focusComment) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _replyFocus.requestFocus());
@@ -185,6 +190,49 @@ class _PostPageState extends State<PostPage> with OnScreen, DraftHolder implemen
     if ((e.type == 'user_comment' || e.type == 'project_comment') && board.toLowerCase() == p.to.handle.toLowerCase()) {
       _toRead = true;
       _loadSoon();
+    }
+  }
+
+  /// A comment is new or changed: an older one, that is not among the newest, is asked for alone.
+  void _onComment(LiveEvent e) {
+    final i = _comments.indexWhere((c) => c.hcid == e.hcid);
+    if (i >= 0 && i < _comments.length - 20) {
+      unawaited(_loadComment(e.hcid));
+    } else {
+      _loadSoon();
+    }
+  }
+
+  Future<void> _loadComment(int hcid) async {
+    try {
+      final changed = await api.comments(_post!, older: hcid + 1, n: 1);
+      if (mounted) _merge(changed.where((c) => c.hcid == hcid).toList());
+    } on Object catch (_) {
+      // offline: it stays as it was
+    }
+  }
+
+  /// The user's own deletions come back as events too: counted once.
+  final _deleted = <int>{};
+
+  void _onDeleted(int hcid) {
+    if (_deleted.contains(hcid)) return;
+    if (_comments.any((c) => c.hcid == hcid)) {
+      _remove(hcid);
+    } else if (_notShown > 0) {
+      _deleted.add(hcid);
+      setState(() => _post!.comments = _comments.length + --_notShown);
+    }
+    postChanges.changed(_post!);
+  }
+
+  Future<void> _loadEdited() async {
+    final p = _post!;
+    try {
+      p.update(await api.postOf(p.type, p.to.id, p.pid));
+      if (mounted) postChanges.changed(p);
+    } on Object catch (_) {
+      // offline, or gone
     }
   }
 
@@ -287,6 +335,7 @@ class _PostPageState extends State<PostPage> with OnScreen, DraftHolder implemen
           p.comments = _comments.length + _notShown;
         });
       } else {
+        _dropMissing(latest);
         _merge(latest);
       }
       _share(latest);
@@ -295,6 +344,18 @@ class _PostPageState extends State<PostPage> with OnScreen, DraftHolder implemen
       if (mounted && !quiet) showError(context, e);
     } finally {
       if (mounted) setState(() => _loadingComments = false);
+    }
+  }
+
+  /// The comments that are not in [latest], a page, among the ones that are: they were deleted.
+  void _dropMissing(List<Comment> latest) {
+    if (latest.isEmpty) return;
+    final there = {for (final c in latest) c.hcid};
+    final gone = _comments.where(
+      (c) => c.hcid > latest.first.hcid && c.hcid < latest.last.hcid && !there.contains(c.hcid),
+    );
+    for (final c in gone.toList()) {
+      _remove(c.hcid);
     }
   }
 
@@ -317,6 +378,7 @@ class _PostPageState extends State<PostPage> with OnScreen, DraftHolder implemen
   }
 
   void _remove(int hcid) => setState(() {
+    _deleted.add(hcid);
     _comments.removeWhere((c) => c.hcid == hcid);
     _post!.comments = _comments.length + _notShown;
   });

@@ -43,10 +43,15 @@ class LiveEvent {
   /// Of [NotificationCenter.feed]; without [what], anything may be new.
   bool get isFeed => type == 'feed';
   bool get isNewPost => isFeed && (what == 'post' || what.isEmpty);
-  bool isNewCommentOn(Post p) =>
-      isFeed &&
-      (what.isEmpty ||
-          (what == 'comment' && data['kind'] == (p.isProject ? 'project' : 'user') && data['hpid'] == p.hpid));
+  bool isNewCommentOn(Post p) => isFeed && (what.isEmpty || (what == 'comment' && _isOf(p)));
+  bool isCommentDeletedOn(Post p) => isFeed && what == 'comment_delete' && _isOf(p);
+  bool isEditOf(Post p) => isFeed && what == 'post_edit' && _isOf(p);
+  bool isDeletionOf(Post p) => isFeed && what == 'post_delete' && _isOf(p);
+  bool _isOf(Post p) => _isOfKind(p.type) && data['hpid'] == p.hpid;
+  bool _isOfKind(BoardType type) => data['kind'] == (type == BoardType.project ? 'project' : 'user');
+
+  /// A feed event about the profile, or the project, [id]; without [what], about any.
+  bool isOnBoard(BoardType type, int id) => isFeed && (what.isEmpty || (_isOfKind(type) && data['board'] == id));
 
   /// A new private message, or private messages read elsewhere.
   bool get aboutPms => type == 'pm' || (isRead && what == 'pm');
@@ -303,8 +308,9 @@ class NotificationCenter extends ChangeNotifier with WidgetsBindingObserver {
 
   Stream<LiveEvent> get events => _events.stream;
 
-  /// Something new to ask for: a post in the home, or a comment on a post of [watch]
-  /// ([LiveEvent.isNewPost], [LiveEvent.isNewCommentOn]). They are no notifications.
+  /// The posts that are new, edited or deleted ([LiveEvent.isNewPost], [LiveEvent.isEditOf],
+  /// [LiveEvent.isDeletionOf]), and the comments on the posts of [watch] ([LiveEvent.isNewCommentOn],
+  /// [LiveEvent.isCommentDeletedOn]). They are no notifications.
   Stream<LiveEvent> get feed => _feed.stream;
 
   /// The stream tells of the new posts and comments: they don't need to be asked for often.

@@ -161,6 +161,7 @@ class _ProfilePageState extends State<ProfilePage> {
           : PostList(
               key: ValueKey('user-${u.info.id}'),
               controller: _posts,
+              isNew: (e) => e.isOnBoard(BoardType.user, u.info.id),
               header: _header(u),
               emptyMessage: 'No posts yet',
               loader: olderLoader((older) => api.boardPosts(BoardType.user, u.info.id, older: older)),
