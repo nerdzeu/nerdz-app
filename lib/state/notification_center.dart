@@ -40,6 +40,14 @@ class LiveEvent {
   bool get isRead => type == 'read';
   String get what => '${data['what'] ?? ''}';
 
+  /// Of [NotificationCenter.feed]; without [what], anything may be new.
+  bool get isFeed => type == 'feed';
+  bool get isNewPost => isFeed && (what == 'post' || what.isEmpty);
+  bool isNewCommentOn(Post p) =>
+      isFeed &&
+      (what.isEmpty ||
+          (what == 'comment' && data['kind'] == (p.isProject ? 'project' : 'user') && data['hpid'] == p.hpid));
+
   /// A new private message, or private messages read elsewhere.
   bool get aboutPms => type == 'pm' || (isRead && what == 'pm');
 
@@ -246,6 +254,7 @@ class NotificationCenter extends ChangeNotifier with WidgetsBindingObserver {
   final NerdzApi api;
   Counts counts = const Counts(0, 0);
   final _events = StreamController<LiveEvent>.broadcast();
+  final _feed = StreamController<LiveEvent>.broadcast();
   final _taps = StreamController<NotificationTarget>.broadcast();
   WebSocketChannel? _ws;
   StreamSubscription<dynamic>? _wsSub;
@@ -293,6 +302,40 @@ class NotificationCenter extends ChangeNotifier with WidgetsBindingObserver {
   static String postKey(bool project, String board, int pid) => '${board.toLowerCase()}${project ? ':' : '.'}$pid';
 
   Stream<LiveEvent> get events => _events.stream;
+
+  /// Something new to ask for: a post in the home, or a comment on a post of [watch]
+  /// ([LiveEvent.isNewPost], [LiveEvent.isNewCommentOn]). They are no notifications.
+  Stream<LiveEvent> get feed => _feed.stream;
+
+  /// The stream tells of the new posts and comments: they don't need to be asked for often.
+  bool get feedLive => _ws != null && _wsOnline;
+
+  /// The posts whose comments are on screen, by the page that shows each.
+  final _watched = <Object, Post>{};
+
+  /// The stream was closed: the feed events in between are lost.
+  bool _feedLost = false;
+
+  /// [page] shows the comments of [post], or no longer does (null): the stream tells of the new ones.
+  void watch(Object page, Post? post) {
+    final before = watchMessage(_watched.values);
+    if (post == null) {
+      _watched.remove(page);
+    } else {
+      _watched[page] = post;
+    }
+    final now = watchMessage(_watched.values);
+    if (now != before && feedLive) _ws!.sink.add(now);
+  }
+
+  /// What tells the API the posts to watch, in place of the ones before.
+  @visibleForTesting
+  static String watchMessage(Iterable<Post> posts) => jsonEncode({
+    'watch': [
+      for (final (kind, hpid) in {for (final p in posts) (p.isProject ? 'project' : 'user', p.hpid)})
+        {'kind': kind, 'hpid': hpid},
+    ],
+  });
 
   /// Notifications tapped by the user, to open the right page.
   Stream<NotificationTarget> get taps => _taps.stream;
@@ -526,7 +569,12 @@ class NotificationCenter extends ChangeNotifier with WidgetsBindingObserver {
       notifyListeners();
       // shown or hidden while connecting
       if (online != _visible) _scheduleOnlineSync();
-      _wsSub = ws.stream.listen(_onMessage, onDone: _scheduleReconnect, onError: (_) => _scheduleReconnect());
+      if (online) {
+        if (_watched.isNotEmpty) ws.sink.add(watchMessage(_watched.values));
+        if (_feedLost) _feed.add(LiveEvent(const {'type': 'feed'}));
+        _feedLost = false;
+      }
+      _wsSub = ws.stream.listen(onMessage, onDone: _scheduleReconnect, onError: (_) => _scheduleReconnect());
       // events lost while disconnected
       unawaited(refresh());
     } on Object catch (_) {
@@ -539,12 +587,13 @@ class NotificationCenter extends ChangeNotifier with WidgetsBindingObserver {
 
   /// The subprotocols of the stream: nerdz.read, the events of what is read elsewhere; with
   /// [online], nerdz.online: the API keeps the user online while connected, as the website does,
-  /// on this device: nerdz.mobile (Android and iOS, tablets too) or nerdz.desktop.
+  /// on this device: nerdz.mobile (Android and iOS, tablets too) or nerdz.desktop, and with
+  /// nerdz.feed it tells of the new posts and comments, that only matter on screen.
   @visibleForTesting
   static List<String> streamProtocols({required bool online, required bool mobile}) => [
     'nerdz',
     'nerdz.read',
-    if (online) ...['nerdz.online', if (mobile) 'nerdz.mobile' else 'nerdz.desktop'],
+    if (online) ...['nerdz.feed', 'nerdz.online', if (mobile) 'nerdz.mobile' else 'nerdz.desktop'],
   ];
 
   /// Whether the app counts as on screen: for the online status, and the new posts of the home.
@@ -562,6 +611,7 @@ class NotificationCenter extends ChangeNotifier with WidgetsBindingObserver {
       await _wsSub?.cancel();
       _wsSub = null;
       _ws = null;
+      _feedLost = true;
       await ws.sink.close();
       _attempt = 0;
       await _connect();
@@ -570,6 +620,7 @@ class NotificationCenter extends ChangeNotifier with WidgetsBindingObserver {
 
   void _scheduleReconnect() {
     _ws = null;
+    _feedLost = true;
     notifyListeners();
     if (!_running) return;
     _reconnect?.cancel();
@@ -577,12 +628,17 @@ class NotificationCenter extends ChangeNotifier with WidgetsBindingObserver {
     _reconnect = Timer(Duration(seconds: seconds), _connect);
   }
 
-  void _onMessage(dynamic raw) {
+  @visibleForTesting
+  void onMessage(dynamic raw) {
     try {
       final json = jsonDecode('$raw') as Map<String, dynamic>;
       final data = json['data'] as Map<String, dynamic>;
       final event = LiveEvent(data);
       if (event.type == 'ping') return;
+      if (event.isFeed) {
+        _feed.add(event);
+        return;
+      }
       _events.add(event);
       refresh();
       // read elsewhere: the counters and the lists follow, nothing to show
@@ -679,6 +735,7 @@ class NotificationCenter extends ChangeNotifier with WidgetsBindingObserver {
     _disposed = true;
     unawaited(stop());
     _events.close();
+    _feed.close();
     _taps.close();
     super.dispose();
   }

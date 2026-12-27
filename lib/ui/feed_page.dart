@@ -25,9 +25,17 @@ class FeedPage extends StatefulWidget {
 }
 
 class _FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
-  /// The API tells of the notifications as they come, not of the new posts: they are asked for.
+  /// The stream tells of the new posts. Without it they are asked for every minute; with it only now
+  /// and then, for an event that got lost.
   static const _every = Duration(minutes: 1);
+  static const _whenLive = 5;
+  int _skipped = 0;
   Timer? _checks;
+
+  /// Several new posts at once are one request.
+  Timer? _soon;
+  late final NotificationCenter _center = context.read<NotificationCenter>();
+  StreamSubscription<LiveEvent>? _feed;
 
   FeedFilter _filter = FeedFilter.all;
   late final PostListController _list = widget.controller;
@@ -39,7 +47,17 @@ class _FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _checks = Timer.periodic(_every, (_) => _list.check());
+    _checks = Timer.periodic(_every, _check);
+    _feed = _center.feed.where((e) => e.isNewPost).listen((_) {
+      if (_soon?.isActive ?? false) return;
+      _soon = Timer(const Duration(milliseconds: 300), () => unawaited(_list.check()));
+    });
+  }
+
+  void _check(Timer _) {
+    if (_center.feedLive && ++_skipped < _whenLive) return;
+    _skipped = 0;
+    unawaited(_list.check());
   }
 
   /// Not while the app is hidden; at once when it is back.
@@ -49,7 +67,7 @@ class _FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
       _checks?.cancel();
       _checks = null;
     } else if (_checks == null) {
-      _checks = Timer.periodic(_every, (_) => _list.check());
+      _checks = Timer.periodic(_every, _check);
       unawaited(_list.check());
     }
   }
@@ -58,6 +76,8 @@ class _FeedPageState extends State<FeedPage> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _checks?.cancel();
+    _soon?.cancel();
+    unawaited(_feed?.cancel());
     _draft.dispose();
     super.dispose();
   }
