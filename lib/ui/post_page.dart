@@ -90,6 +90,13 @@ class _PostPageState extends State<PostPage> with OnScreen, DraftHolder implemen
   final _replyFocus = FocusNode();
   bool _sending = false;
   StreamSubscription<LiveEvent>? _live;
+  StreamSubscription<LiveEvent>? _feed;
+
+  /// Several events at once (a comment is a notification too) are one request.
+  Timer? _soon;
+
+  /// A notification about the post came: it is read when its comment is shown.
+  bool _toRead = false;
   late final NotificationCenter _center;
 
   /// Comments came while the page was hidden: their notifications are not read yet.
@@ -110,18 +117,27 @@ class _PostPageState extends State<PostPage> with OnScreen, DraftHolder implemen
   @override
   void onScreenChanged() {
     if (!onScreen) {
-      _center.openPosts.remove(this);
-    } else if (_unread) {
-      _markRead();
+      _center
+        ..openPosts.remove(this)
+        ..watch(this, null);
     } else {
-      _setOpen();
+      if (_unread) {
+        _markRead();
+      } else {
+        _setOpen();
+      }
+      // the ones that came while it was hidden
+      if (_loaded) _loadSoon();
     }
   }
 
   /// The comments of the post on screen are shown without a notification.
   void _setOpen() {
     final p = _post;
-    if (p != null) _center.openPosts[this] = NotificationCenter.postKey(p.isProject, p.to.handle, p.pid);
+    if (p == null) return;
+    _center
+      ..openPosts[this] = NotificationCenter.postKey(p.isProject, p.to.handle, p.pid)
+      ..watch(this, p);
   }
 
   @override
@@ -138,6 +154,10 @@ class _PostPageState extends State<PostPage> with OnScreen, DraftHolder implemen
     _center = context.read<NotificationCenter>();
     _load();
     _live = _center.events.listen(_onLive);
+    _feed = _center.feed.listen((e) {
+      final p = _post;
+      if (_loaded && onScreen && p != null && e.isNewCommentOn(p)) _loadSoon();
+    });
     if (widget.focusComment) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _replyFocus.requestFocus());
     }
@@ -146,7 +166,11 @@ class _PostPageState extends State<PostPage> with OnScreen, DraftHolder implemen
   @override
   void dispose() {
     _live?.cancel();
-    _center.openPosts.remove(this);
+    _feed?.cancel();
+    _soon?.cancel();
+    _center
+      ..openPosts.remove(this)
+      ..watch(this, null);
     _pages.remove(this);
     _reply.dispose();
     _replyFocus.dispose();
@@ -159,8 +183,19 @@ class _PostPageState extends State<PostPage> with OnScreen, DraftHolder implemen
     if (p == null || e.pid != p.pid) return;
     final board = p.isProject ? e.project : e.profile;
     if ((e.type == 'user_comment' || e.type == 'project_comment') && board.toLowerCase() == p.to.handle.toLowerCase()) {
-      _loadNewest().then((_) => _markRead());
+      _toRead = true;
+      _loadSoon();
     }
+  }
+
+  void _loadSoon() {
+    if (_soon?.isActive ?? false) return;
+    _soon = Timer(const Duration(milliseconds: 300), () async {
+      await _loadNewest(quiet: true);
+      if (!mounted || !_toRead) return;
+      _toRead = false;
+      await _markRead();
+    });
   }
 
   /// The comments are on screen: their notifications are read.
@@ -235,7 +270,8 @@ class _PostPageState extends State<PostPage> with OnScreen, DraftHolder implemen
     }
   }
 
-  Future<void> _loadNewest() async {
+  /// [quiet]: nobody asked for them, an error is not shown.
+  Future<void> _loadNewest({bool quiet = false}) async {
     final p = _post;
     if (p == null) return;
     setState(() => _loadingComments = true);
@@ -256,7 +292,7 @@ class _PostPageState extends State<PostPage> with OnScreen, DraftHolder implemen
       _share(latest);
       postChanges.changed(p);
     } on Object catch (e) {
-      if (mounted) showError(context, e);
+      if (mounted && !quiet) showError(context, e);
     } finally {
       if (mounted) setState(() => _loadingComments = false);
     }

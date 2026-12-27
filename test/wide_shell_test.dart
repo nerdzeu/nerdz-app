@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
@@ -274,6 +275,23 @@ class _FakeCenter extends NotificationCenter {
   new(super.api);
   final live = StreamController<LiveEvent>.broadcast();
 
+  /// The posts the pages watch, as sent to the API.
+  final _posts = <Object, Post>{};
+  String get watched => NotificationCenter.watchMessage(_posts.values);
+
+  @override
+  bool feedLive = false;
+
+  @override
+  void watch(Object page, Post? post) => post == null ? _posts.remove(page) : _posts[page] = post;
+
+  /// An event of the feed, as the API sends it.
+  void feedEvent(String what, {String kind = 'user', int hpid = 0}) => onMessage(
+    jsonEncode({
+      'data': {'type': 'feed', 'what': what, 'kind': kind, 'hpid': hpid, 'hcid': 0},
+    }),
+  );
+
   @override
   Stream<LiveEvent> get events => live.stream;
 
@@ -461,6 +479,86 @@ void main() {
     api.newest = 10;
     await _tap(tester, find.byIcon(Icons.home));
     expect(find.text('text of post 10'), findsOneWidget);
+  });
+
+  _FakeCenter centerOf(WidgetTester tester) =>
+      tester.element(find.byType(Shell)).read<NotificationCenter>() as _FakeCenter;
+
+  testWidgets('a new post appears live, and nothing is notified', (tester) async {
+    final api = await _start(tester);
+    final notified = <LiveEvent>[];
+    final center = centerOf(tester);
+    center.live.stream.listen(notified.add);
+    api.newest = 11;
+    center
+      ..feedEvent('post', hpid: 10)
+      ..feedEvent('post', hpid: 11);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(find.text('text of post 11'), findsOneWidget);
+    expect(find.text('text of post 10'), findsOneWidget);
+    expect(notified, isEmpty);
+  });
+
+  testWidgets('with the live feed the home is asked for only now and then', (tester) async {
+    final api = await _start(tester);
+    centerOf(tester).feedLive = true;
+    api.newest = 10;
+    for (var i = 0; i < 4; i++) {
+      await _minute(tester);
+    }
+    expect(find.text('text of post 10'), findsNothing);
+    await _minute(tester);
+    expect(find.text('text of post 10'), findsOneWidget);
+  });
+
+  testWidgets('older posts that take the place of a deleted one are not new', (tester) async {
+    final api = await _start(tester, size: const Size(1500, 500));
+    final list = tester.state<ScrollableState>(find.ancestor(of: _card(9), matching: find.byType(Scrollable)).first);
+    list.position.jumpTo(400);
+    await tester.pumpAndSettle();
+    api.newest = 12;
+    await _minute(tester);
+    await _tap(tester, find.text('3 new posts'));
+    list.position.jumpTo(400);
+    await tester.pumpAndSettle();
+    // 12 was deleted: the page starts from 11
+    api.newest = 11;
+    await _minute(tester);
+    expect(find.textContaining('new post'), findsNothing);
+  });
+
+  testWidgets('the comments of the posts on screen come live', (tester) async {
+    final api = await _start(tester);
+    final center = centerOf(tester);
+    expect(center.watched, '{"watch":[]}');
+    await _tap(tester, find.text('text of post 9'));
+    await _tap(tester, find.descendant(of: _card(9), matching: find.byIcon(Icons.chat_bubble_outline)));
+    expect(center.watched, '{"watch":[{"kind":"user","hpid":9}]}');
+    await api.newComment(_post(9), 'live');
+
+    Future<void> event(String kind, int hpid) async {
+      center.feedEvent('comment', kind: kind, hpid: hpid);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+    }
+
+    // other posts
+    await event('user', 8);
+    await event('project', 9);
+    expect(find.text('live'), findsNothing);
+    await event('user', 9);
+    expect(find.text('live'), findsNWidgets(2));
+
+    // hidden, the post is not watched; back, it has what came
+    await _tap(tester, _button('Settings'));
+    expect(center.watched, '{"watch":[]}');
+    await api.newComment(_post(9), 'while hidden');
+    await _tap(tester, _button('Home'));
+    expect(center.watched, '{"watch":[{"kind":"user","hpid":9}]}');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(find.text('while hidden'), findsNWidgets(2));
   });
 
   testWidgets('the logo loads the home again, from the top', (tester) async {
@@ -1213,6 +1311,7 @@ void main() {
     final center = tester.element(find.byType(Shell)).read<NotificationCenter>() as _FakeCenter;
     await api.newComment(_post(9), 'live');
     center.live.add(LiveEvent({'type': 'user_comment', 'profile': 'ada', 'pid': '9'}));
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
     expect(find.text('live'), findsNWidgets(2));
     expect(find.widgetWithText(TextButton, '2'), findsNWidgets(2));

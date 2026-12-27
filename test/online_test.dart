@@ -11,12 +11,14 @@ void main() {
     expect(NotificationCenter.streamProtocols(online: true, mobile: true), [
       'nerdz',
       'nerdz.read',
+      'nerdz.feed',
       'nerdz.online',
       'nerdz.mobile',
     ]);
     expect(NotificationCenter.streamProtocols(online: true, mobile: false), [
       'nerdz',
       'nerdz.read',
+      'nerdz.feed',
       'nerdz.online',
       'nerdz.desktop',
     ]);

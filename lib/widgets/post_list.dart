@@ -57,6 +57,9 @@ class _PostListState extends State<PostList> {
   List<Post>? _waiting;
   bool _checking = false;
 
+  /// Asked to check while checking: there may be something newer.
+  bool _again = false;
+
   static String _idOf(Post p) => '${p.type}${p.hpid}';
 
   @override
@@ -127,7 +130,11 @@ class _PostListState extends State<PostList> {
   /// ones are shown at the top, or wait there if the user is reading further down, or writing.
   Future<void> _check() async {
     // the first page is on its way
-    if (_checking || (_loading && _posts.isEmpty)) return;
+    if (_loading && _posts.isEmpty) return;
+    if (_checking) {
+      _again = true;
+      return;
+    }
     _checking = true;
     final generation = _generation;
     try {
@@ -146,6 +153,10 @@ class _PostListState extends State<PostList> {
       // offline: the next check
     } finally {
       _checking = false;
+      if (_again && mounted) {
+        _again = false;
+        unawaited(_check());
+      }
     }
   }
 
@@ -159,9 +170,13 @@ class _PostListState extends State<PostList> {
         focused.findAncestorStateOfType<_PostListState>() == this;
   }
 
+  /// The posts of [page] that are not in the list, and are newer than one that is: after a post is
+  /// deleted the page ends with older ones, that are not loaded yet. All of them, when it has
+  /// nothing in common with the list.
   List<Post> _newOf(List<Post> page) {
     final seen = _posts.map(_idOf).toSet();
-    return page.where((p) => !seen.contains(_idOf(p))).toList();
+    final last = page.lastIndexWhere((p) => seen.contains(_idOf(p)));
+    return page.take(last < 0 ? page.length : last).where((p) => !seen.contains(_idOf(p))).toList();
   }
 
   void _showWaiting() {
