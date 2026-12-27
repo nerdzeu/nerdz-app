@@ -1,0 +1,3 @@
+- New posts appear in the home as soon as they are written: at the top, or behind a button while you read further down or write.
+- New comments appear by themselves in the posts you have open.
+- Older posts no longer count as new after one is deleted.
