@@ -1,0 +1,3 @@
+- The home looks for new posts by itself every minute: they appear at the top, or behind a button while you read further down or write.
+- A tap on the logo loads the home again.
+- With a mouse: who reacted and who voted, without leaving the post.
