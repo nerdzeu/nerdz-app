@@ -1,0 +1,2 @@
+- Profiles and projects show their new posts as soon as they are written, as the home does.
+- Posts and comments that are edited update by themselves, and the deleted ones go away.
