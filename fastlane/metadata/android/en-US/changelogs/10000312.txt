@@ -1,0 +1,2 @@
+- A bug written in NERDZilla can become an issue on GitHub: the page opens already filled in, and you send it with your own account.
+- Who has no private messages sees an empty list, no longer an error.
