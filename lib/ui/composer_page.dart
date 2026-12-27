@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nerdz/api/client.dart';
 import 'package:nerdz/api/models.dart';
 import 'package:nerdz/bbcode/bbcode.dart';
+import 'package:nerdz/nav.dart';
 import 'package:nerdz/state/app_state.dart';
 import 'package:nerdz/state/deck.dart';
 import 'package:nerdz/util.dart';
@@ -76,6 +77,7 @@ class _ComposerPageState extends State<ComposerPage> with AutomaticKeepAliveClie
   List<String> _languages = const [];
   String? _lang;
   bool _news = false;
+  bool _issue = false;
 
   bool get _inline => widget.onPosted != null;
 
@@ -92,6 +94,8 @@ class _ComposerPageState extends State<ComposerPage> with AutomaticKeepAliveClie
     if (widget.boardType == BoardType.project) return widget.canWriteNews;
     return board == null || board.id == context.read<AppState>().myId;
   }
+
+  bool get _issueAllowed => widget._mode == _Mode.newPost && isIssueBoard(widget.board);
 
   @override
   void initState() {
@@ -160,12 +164,22 @@ class _ComposerPageState extends State<ComposerPage> with AutomaticKeepAliveClie
       if (_inline) {
         widget.onPosted!(result as Post);
       } else {
-        Navigator.of(context).pop(result);
+        if (_issue && _issueAllowed) await _openIssue(result as Post, text);
+        if (mounted) Navigator.of(context).pop(result);
       }
     } on Object catch (e) {
       if (mounted) showError(context, e);
     } finally {
       if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  /// The post is sent: without a browser the page closes all the same.
+  Future<void> _openIssue(Post post, String text) async {
+    try {
+      await openUrl(context, issueUrlOf(post, text), inBrowser: true);
+    } on Object catch (e) {
+      if (mounted) showError(context, e);
     }
   }
 
@@ -186,7 +200,7 @@ class _ComposerPageState extends State<ComposerPage> with AutomaticKeepAliveClie
               onSubmit: _send,
               child: BBCodeEditor(controller: _text, autofocus: true, minLines: 8),
             ),
-            if (widget._mode == _Mode.newPost && (_languages.length > 1 || _newsAllowed))
+            if (widget._mode == _Mode.newPost && (_languages.length > 1 || _newsAllowed || _issueAllowed))
               Padding(padding: const EdgeInsets.only(top: 8), child: _options()),
             const SizedBox(height: 8),
             Text(
@@ -229,6 +243,13 @@ class _ComposerPageState extends State<ComposerPage> with AutomaticKeepAliveClie
           tooltip: 'Show this post as news',
           selected: _news,
           onSelected: (v) => setState(() => _news = v),
+        ),
+      if (_issueAllowed)
+        FilterChip(
+          label: const Text('Open an issue on GitHub'),
+          tooltip: 'Then send it with your GitHub account',
+          selected: _issue,
+          onSelected: (v) => setState(() => _issue = v),
         ),
     ],
   );

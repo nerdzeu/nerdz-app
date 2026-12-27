@@ -17,7 +17,6 @@
   "SITE_HOST": "www.local.nerdz.eu:58090",
   "STATIC_HOST": "www.local.nerdz.eu:58090",
   "MOBILE_HOST": "mobile.local.nerdz.eu:58090",
-  "ISSUE_GIT_KEY": "",
   "CAMO_KEY": "dev-not-a-secret",
   "MEDIA_HOST": "media.local.nerdz.eu",
   "TRUSTED_PROXIES": [],
