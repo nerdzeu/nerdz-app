@@ -162,6 +162,7 @@ class _ProjectPageState extends State<ProjectPage> {
           : PostList(
               key: ValueKey('project-${p.info.id}'),
               controller: _posts,
+              isNew: (e) => e.isOnBoard(BoardType.project, p.info.id),
               header: _header(p),
               emptyMessage: 'No posts in this project yet',
               loader: olderLoader((older) => api.boardPosts(BoardType.project, p.info.id, older: older)),

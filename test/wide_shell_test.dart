@@ -97,8 +97,14 @@ class _FakeApi extends NerdzApi {
 
   @override
   Future<List<Post>> home({Post? older, bool following = false, String? lang, int n = 20}) async => older == null
-      ? [for (var i = newest; i > max(0, newest - 9); i--) _post(i)..comments = i == 9 ? commentsOf9 : 1]
+      ? [
+          for (var i = newest; i > max(0, newest - 9); i--)
+            if (!hidden.contains(i)) _post(i)..comments = i == 9 ? commentsOf9 : 1,
+        ]
       : [];
+
+  /// The posts of the home that were deleted.
+  final hidden = <int>{};
 
   /// The last post of the home, and the comments of the post 9.
   int newest = 9;
@@ -106,13 +112,20 @@ class _FakeApi extends NerdzApi {
 
   @override
   Future<List<Post>> boardPosts(BoardType type, int id, {Post? older, int n = 20}) async =>
-      older == null ? [_post(20 + id)] : [];
+      older == null ? [if (newOnBoard) _post(60 + id), _post(20 + id)] : [];
+
+  /// The boards have another post.
+  bool newOnBoard = false;
+
+  /// The posts that were edited, by pid.
+  final edited = <int, String>{};
 
   @override
   Future<List<(Post, DateTime)>> bookmarks({DateTime? before}) async => [];
 
   @override
-  Future<Post> postOf(BoardType type, int boardId, int pid) async => _post(pid);
+  Future<Post> postOf(BoardType type, int boardId, int pid) async =>
+      _post(pid)..message = edited[pid] ?? 'text of post $pid';
 
   @override
   Future<List<Info>> mutedUsers(Post p) async => [];
@@ -286,9 +299,9 @@ class _FakeCenter extends NotificationCenter {
   void watch(Object page, Post? post) => post == null ? _posts.remove(page) : _posts[page] = post;
 
   /// An event of the feed, as the API sends it.
-  void feedEvent(String what, {String kind = 'user', int hpid = 0}) => onMessage(
+  void feedEvent(String what, {String kind = 'user', int hpid = 0, int hcid = 0, int board = 0}) => onMessage(
     jsonEncode({
-      'data': {'type': 'feed', 'what': what, 'kind': kind, 'hpid': hpid, 'hcid': 0},
+      'data': {'type': 'feed', 'what': what, 'kind': kind, 'hpid': hpid, 'hcid': hcid, 'board': board},
     }),
   );
 
@@ -559,6 +572,92 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
     expect(find.text('while hidden'), findsNWidgets(2));
+  });
+
+  Future<void> settle(WidgetTester tester) async {
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('a profile shows live its own new posts', (tester) async {
+    final api = await _start(tester);
+    final center = centerOf(tester);
+    await _doubleTap(tester, find.descendant(of: _card(9), matching: find.text('ada')).first);
+    expect(find.byType(ProfilePage), findsOneWidget);
+    expect(find.text('text of post 22'), findsOneWidget);
+    api.newOnBoard = true;
+    center
+      ..feedEvent('post', board: 3)
+      ..feedEvent('post', kind: 'project', board: 2);
+    await settle(tester);
+    expect(find.text('text of post 62'), findsNothing);
+    center.feedEvent('post', board: 2);
+    await settle(tester);
+    expect(find.text('text of post 62'), findsOneWidget);
+  });
+
+  testWidgets('a post that is edited or deleted follows, in the home and in its column', (tester) async {
+    final api = await _start(tester);
+    final center = centerOf(tester);
+    await _tap(tester, find.text('text of post 9'));
+    api.edited[9] = 'edited text';
+    center
+      ..feedEvent('post_edit', kind: 'project', hpid: 8)
+      ..feedEvent('post_edit', hpid: 9);
+    await settle(tester);
+    expect(find.text('edited text'), findsNWidgets(2));
+    expect(find.text('text of post 8'), findsOneWidget);
+    center
+      ..feedEvent('post_delete', kind: 'project', hpid: 8)
+      ..feedEvent('post_delete', hpid: 9);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('This post was deleted'), findsOneWidget);
+    expect(find.text('text of post 8'), findsOneWidget);
+    // only the column has it
+    expect(find.text('edited text'), findsOneWidget);
+    await tester.pumpAndSettle(const Duration(seconds: 5));
+  });
+
+  testWidgets('a post is not taken away from who writes a comment to it', (tester) async {
+    await _start(tester);
+    await _tap(tester, find.descendant(of: _card(9), matching: find.byIcon(Icons.chat_bubble_outline)));
+    final field = find.descendant(of: _card(9), matching: find.byType(TextField));
+    await tester.tap(field);
+    await tester.enterText(field, 'half a comment');
+    centerOf(tester).feedEvent('post_delete', hpid: 9);
+    await settle(tester);
+    expect(find.text('half a comment'), findsOneWidget);
+  });
+
+  testWidgets('a post deleted while nobody told goes away at the next check', (tester) async {
+    final api = await _start(tester);
+    api.hidden.add(8);
+    await _minute(tester);
+    expect(find.text('text of post 8'), findsNothing);
+    expect(find.text('text of post 9'), findsOneWidget);
+    expect(find.text('text of post 7'), findsOneWidget);
+    expect(find.textContaining('new post'), findsNothing);
+  });
+
+  testWidgets('a deleted comment goes away, and is counted once', (tester) async {
+    final api = await _start(tester);
+    final center = centerOf(tester);
+    await _tap(tester, find.text('text of post 9'));
+    await _tap(tester, find.descendant(of: _card(9), matching: find.byIcon(Icons.chat_bubble_outline)));
+    final c = await api.newComment(_post(9), 'to delete');
+    center.feedEvent('comment', hpid: 9, hcid: c.hcid);
+    await settle(tester);
+    expect(find.text('to delete'), findsNWidgets(2));
+    expect(find.widgetWithText(TextButton, '2'), findsNWidgets(2));
+    await api.deleteComment(_post(9), c);
+    center
+      ..feedEvent('comment_delete', hpid: 9, hcid: c.hcid)
+      ..feedEvent('comment_delete', hpid: 9, hcid: c.hcid);
+    await settle(tester);
+    expect(find.text('to delete'), findsNothing);
+    for (final place in [_card(9), _column(9)]) {
+      expect(find.descendant(of: place, matching: find.widgetWithText(TextButton, '1')), findsOneWidget);
+    }
   });
 
   testWidgets('the logo loads the home again, from the top', (tester) async {

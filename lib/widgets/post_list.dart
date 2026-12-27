@@ -2,9 +2,13 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'package:nerdz/api/client.dart';
 import 'package:nerdz/api/models.dart';
+import 'package:nerdz/state/deck.dart';
+import 'package:nerdz/state/notification_center.dart';
 import 'package:nerdz/util.dart';
 import 'package:nerdz/widgets/post_card.dart';
+import 'package:provider/provider.dart';
 
 /// Loads the page of posts that follows [current] (empty: the first page).
 typedef PostLoader = Future<List<Post>> Function(List<Post> current);
@@ -30,6 +34,7 @@ class PostList extends StatefulWidget {
     super.key,
     required this.loader,
     this.controller,
+    this.isNew,
     this.header,
     this.emptyMessage = 'Nothing here yet',
     this.emptyIcon = Icons.forum_outlined,
@@ -37,6 +42,10 @@ class PostList extends StatefulWidget {
 
   final PostLoader loader;
   final PostListController? controller;
+
+  /// Whether the new post of an event is for this list, that shows it live. Null: the list has no
+  /// new posts by itself (a search, the bookmarks).
+  final bool Function(LiveEvent)? isNew;
   final Widget? header;
   final String emptyMessage;
   final IconData emptyIcon;
@@ -45,7 +54,22 @@ class PostList extends StatefulWidget {
   State<PostList> createState() => _PostListState();
 }
 
-class _PostListState extends State<PostList> {
+class _PostListState extends State<PostList> with OnScreen, WidgetsBindingObserver {
+  /// The stream tells of the new posts. Without it they are asked for every minute; with it only now
+  /// and then, for an event that got lost.
+  static const _every = Duration(minutes: 1);
+  static const _whenLive = 5;
+  int _skipped = 0;
+  Timer? _checks;
+
+  /// Several new posts at once are one request.
+  Timer? _soon;
+
+  /// There may be new posts, or the app was away, while the list was not on screen.
+  bool _missed = false;
+  NotificationCenter? _center;
+  StreamSubscription<LiveEvent>? _feed;
+
   final _posts = <Post>[];
   final _scroll = ScrollController();
   bool _loading = false;
@@ -70,6 +94,91 @@ class _PostListState extends State<PostList> {
       if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 800) _more();
     });
     _more();
+    _center = context.read<NotificationCenter?>();
+    _feed = _center?.feed.listen(_onFeed);
+    if (widget.isNew != null) {
+      WidgetsBinding.instance.addObserver(this);
+      _checks = Timer.periodic(_every, _onTimer);
+    }
+  }
+
+  void _onFeed(LiveEvent e) {
+    if (e.isNewPost && (widget.isNew?.call(e) ?? false)) _checkSoon();
+    for (final p in _posts.where((p) => e.isEditOf(p) || e.isDeletionOf(p)).toList()) {
+      if (e.isEditOf(p)) {
+        unawaited(_loadEdited(p));
+      } else {
+        setState(() => _drop([p]));
+      }
+    }
+    final waiting = _waiting;
+    if (waiting != null && waiting.any(e.isDeletionOf)) {
+      setState(() {
+        final left = waiting.where((p) => !e.isDeletionOf(p)).toList();
+        _waiting = _newOf(left).isEmpty ? null : left;
+      });
+    }
+  }
+
+  void _onTimer(Timer _) {
+    if ((_center?.feedLive ?? false) && ++_skipped < _whenLive) return;
+    _skipped = 0;
+    _look();
+  }
+
+  void _checkSoon() {
+    if (_soon?.isActive ?? false) return;
+    _soon = Timer(const Duration(milliseconds: 300), _look);
+  }
+
+  /// Now, or when the list is on screen.
+  void _look() {
+    _missed = !onScreen;
+    if (onScreen) unawaited(_check());
+  }
+
+  @override
+  void onScreenChanged() {
+    if (onScreen && _missed) _checkSoon();
+  }
+
+  /// Not while the app is hidden; at once when it is back.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!NotificationCenter.isVisible(state)) {
+      _checks?.cancel();
+      _checks = null;
+    } else if (_checks == null) {
+      _checks = Timer.periodic(_every, _onTimer);
+      _look();
+    }
+  }
+
+  /// The post was edited.
+  Future<void> _loadEdited(Post p) async {
+    try {
+      p.update(await context.read<NerdzApi>().postOf(p.type, p.to.id, p.pid));
+      // the other pages with it too
+      if (mounted) postChanges.changed(p);
+    } on Object catch (_) {
+      // offline, or gone
+    }
+  }
+
+  /// The posts [gone] were deleted. Not from under who is writing: a comment is below its post.
+  void _drop(Iterable<Post> gone) {
+    if (_writing) return;
+    final ids = gone.map(_idOf).toSet();
+    _posts.removeWhere((p) => ids.contains(_idOf(p)));
+  }
+
+  /// The posts that [page], the first one, should have, and has not: they were deleted.
+  Iterable<Post> _missingFrom(List<Post> page) {
+    final there = page.map(_idOf).toSet();
+    bool has(Post p) => there.contains(_idOf(p));
+    final first = _posts.indexWhere(has);
+    if (first < 0) return const [];
+    return _posts.sublist(first, _posts.lastIndexWhere(has)).where((p) => !has(p));
   }
 
   @override
@@ -81,6 +190,10 @@ class _PostListState extends State<PostList> {
   @override
   void dispose() {
     if (widget.controller?._state == this) widget.controller?._state = null;
+    if (widget.isNew != null) WidgetsBinding.instance.removeObserver(this);
+    _checks?.cancel();
+    _soon?.cancel();
+    unawaited(_feed?.cancel());
     _scroll.dispose();
     super.dispose();
   }
@@ -146,6 +259,7 @@ class _PostListState extends State<PostList> {
           final now = fresh[_idOf(p)];
           if (now != null) p.update(now);
         }
+        _drop(_missingFrom(page).toList());
         _waiting = _newOf(page).isEmpty ? null : page;
         if (_waiting != null && _atTop && !_writing) _showWaiting();
       });
