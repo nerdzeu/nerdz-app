@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nerdz/api/client.dart';
 import 'package:nerdz/api/models.dart';
+import 'package:nerdz/nav.dart';
 import 'package:nerdz/state/app_state.dart';
 import 'package:nerdz/theme.dart';
 import 'package:nerdz/ui/account_settings_page.dart';
@@ -11,6 +12,8 @@ import 'package:nerdz/ui/project_form_page.dart';
 import 'package:nerdz/widgets/post_card.dart';
 import 'package:nerdz/widgets/post_extras.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher_platform_interface/link.dart';
+import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
 Map<String, dynamic> _info(int id, String username, {String type = 'user'}) => {
   'id': id,
@@ -156,6 +159,22 @@ Future<(_FakeApi, AppState)> _pump(WidgetTester tester, Widget home) async {
   return (api, app);
 }
 
+/// The links that leave the app.
+class _FakeBrowser extends UrlLauncherPlatform {
+  final opened = <String>[];
+  bool broken = false;
+
+  @override
+  LinkDelegate? get linkDelegate => null;
+
+  @override
+  Future<bool> launchUrl(String url, LaunchOptions options) async {
+    if (broken) throw Exception('no browser');
+    opened.add(url);
+    return true;
+  }
+}
+
 /// A page opened by a button, so that it can pop.
 Widget _opener(Widget page) => Builder(
   builder: (context) => Scaffold(
@@ -237,6 +256,56 @@ void main() {
     await _pump(tester, ComposerPage.newPost(board: Info.fromJson(_info(3, 'mitchell'))));
     expect(find.widgetWithText(FilterChip, 'News'), findsNothing);
     expect(find.text('Italiano'), findsOneWidget);
+  });
+
+  testWidgets('a bug can become an issue on GitHub, in the browser', (tester) async {
+    final browser = _FakeBrowser();
+    UrlLauncherPlatform.instance = browser;
+    final board = Info.fromJson(_info(106, 'NERDZilla', type: 'project'));
+    final page = ComposerPage.newPost(boardType: BoardType.project, board: board);
+    await _pump(tester, _opener(page));
+    const text = 'the **search** & the #tags: 100% broken';
+    for (final issue in [false, true]) {
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      if (issue) await tester.tap(find.widgetWithText(FilterChip, 'Open an issue on GitHub'));
+      await tester.enterText(find.byType(TextField).first, text);
+      await tester.tap(find.widgetWithText(FilledButton, 'Post'));
+      await tester.pumpAndSettle();
+      expect(find.text('open'), findsOneWidget);
+      expect(browser.opened, hasLength(issue ? 1 : 0));
+    }
+    final url = Uri.parse(browser.opened.single);
+    expect(url.replace(query: '').toString(), 'https://github.com/nerdzeu/nerdz-app/issues/new?');
+    expect(url.queryParameters['title'], 'the current text');
+    expect(url.queryParameters['body'], '${webUrlOf(_post())}\n\n$text');
+  });
+
+  testWidgets('without a browser the page of a sent post closes', (tester) async {
+    UrlLauncherPlatform.instance = _FakeBrowser()..broken = true;
+    final board = Info.fromJson(_info(106, 'NERDZilla', type: 'project'));
+    await _pump(tester, _opener(ComposerPage.newPost(boardType: BoardType.project, board: board)));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilterChip, 'Open an issue on GitHub'));
+    await tester.enterText(find.byType(TextField).first, 'a bug');
+    await tester.tap(find.widgetWithText(FilledButton, 'Post'));
+    await tester.pumpAndSettle();
+    expect(find.text('open'), findsOneWidget);
+  });
+
+  testWidgets('no issues from the other projects', (tester) async {
+    final board = Info.fromJson(_info(5, 'compilers', type: 'project'));
+    await _pump(tester, ComposerPage.newPost(boardType: BoardType.project, board: board));
+    expect(find.text('Open an issue on GitHub'), findsNothing);
+  });
+
+  test('a long bug is cut to an address GitHub takes', () {
+    for (final char in ['a', 'è', '🐛']) {
+      final url = issueUrlOf(_post(), char * 20000);
+      expect(url.length, lessThan(8000));
+      expect(Uri.parse(url).queryParameters['body'], endsWith('$char…'));
+    }
   });
 
   testWidgets('the directory loads pages and changes order', (tester) async {

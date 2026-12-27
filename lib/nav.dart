@@ -7,6 +7,7 @@ import 'package:nerdz/config.dart';
 import 'package:nerdz/state/deck.dart';
 import 'package:nerdz/state/linux_video.dart';
 import 'package:nerdz/state/page_spec.dart';
+import 'package:nerdz/state/release.dart';
 import 'package:nerdz/ui/conversation_page.dart';
 import 'package:nerdz/ui/post_page.dart';
 import 'package:nerdz/ui/video_page.dart';
@@ -188,6 +189,30 @@ Future<void> openUrl(BuildContext context, String url, {bool inBrowser = false})
   if (!await launchUrl(uri, mode: LaunchMode.externalApplication) && context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Cannot open $url')));
   }
+}
+
+/// The project where the users write the bugs.
+bool isIssueBoard(Info? board) => board != null && board.isProject && board.name == 'NERDZilla';
+
+/// The form of a new issue of the app on GitHub, filled in with the post [p], written as [message]:
+/// who opens it sends it with their own GitHub account.
+String issueUrlOf(Post p, String message) {
+  // GitHub refuses the addresses longer than about 8 KB: how long the text can be, once encoded
+  const max = 6000;
+  final body = StringBuffer();
+  var length = 0;
+  for (final rune in message.runes) {
+    final char = String.fromCharCode(rune);
+    length += Uri.encodeComponent(char).length;
+    if (length > max) {
+      body.write('…');
+      break;
+    }
+    body.write(char);
+  }
+  // the post first: a text that is cut can leave a block of code open
+  return '${Release.repoUrl}/issues/new?title=${Uri.encodeComponent(plainText(p.message, max: 120))}'
+      '&body=${Uri.encodeComponent('${webUrlOf(p)}\n\n$body')}';
 }
 
 /// The web address of a post, for sharing.
