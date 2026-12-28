@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:nerdz/api/client.dart';
 import 'package:nerdz/api/models.dart';
+import 'package:nerdz/bbcode/bbcode.dart';
 import 'package:nerdz/nav.dart';
 import 'package:nerdz/state/app_state.dart';
 import 'package:nerdz/state/deck.dart';
@@ -182,7 +183,7 @@ class _ProjectPageState extends State<ProjectPage> {
           children: [
             Row(
               children: [
-                Avatar(info: p.info, url: d?.photo.isNotEmpty ?? false ? d!.photo : null, size: 64),
+                Avatar(info: p.info, url: d?.photo.isNotEmpty ?? false ? unescapeHtml(d!.photo) : null, size: 64),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(

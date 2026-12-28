@@ -15,6 +15,7 @@ import 'package:nerdz/state/reaction_set.dart';
 import 'package:nerdz/theme.dart';
 import 'package:nerdz/widgets/reactions.dart';
 import 'package:nerdz/widgets/selectable_message.dart';
+import 'package:nerdz/widgets/user_image.dart';
 import 'package:nerdz/widgets/video_player.dart';
 import 'package:provider/provider.dart';
 
@@ -617,13 +618,12 @@ class _Image extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxHeight: 420),
-          child: CachedNetworkImage(
-            imageUrl: url,
-            fit: BoxFit.contain,
+          child: UserImage(
+            url,
             alignment: Alignment.centerLeft,
-            placeholder: (_, _) =>
+            placeholder: (_) =>
                 const SizedBox(height: 120, child: Center(child: CircularProgressIndicator(strokeWidth: 2))),
-            errorWidget: (_, _, _) => TextButton.icon(
+            error: (_) => TextButton.icon(
               onPressed: () => openUrl(context, url),
               icon: const Icon(Icons.broken_image_outlined),
               label: Text(url, maxLines: 1, overflow: TextOverflow.ellipsis),

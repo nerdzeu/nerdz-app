@@ -1,7 +1,7 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:nerdz/api/models.dart';
+import 'package:nerdz/widgets/user_image.dart';
 
 /// Round avatar of a user or a project (photo, or its initial).
 class Avatar extends StatelessWidget {
@@ -35,13 +35,13 @@ class Avatar extends StatelessWidget {
         ? fallback
         : ClipRRect(
             borderRadius: radius,
-            child: CachedNetworkImage(
-              imageUrl: src,
+            child: UserImage(
+              src,
               width: size,
               height: size,
               fit: BoxFit.cover,
-              placeholder: (_, _) => fallback,
-              errorWidget: (_, _, _) => fallback,
+              placeholder: (_) => fallback,
+              error: (_) => fallback,
             ),
           );
     if (onTap != null) {

@@ -40,7 +40,7 @@ class Info {
     name: _text(j['name']),
     username: _text(j['username']),
     website: _str(j['website']),
-    image: _str(j['image']),
+    image: _text(j['image']),
     closed: _bool(j['closed']),
     type: boardTypeOf(j['type']),
     owner: j['owner'] is Map<String, dynamic> ? Info.fromJson(j['owner'] as Map<String, dynamic>) : null,

@@ -184,11 +184,15 @@ class NerdzApi {
 
   Future<UserProfile> me() async => UserProfile.fromJson(_obj(await get('/me')));
 
+  /// An id or a name as one segment of a path: the names come from what users write (mentions,
+  /// links), and "../me/pms/12" would be the path of another request.
+  static String _segment(Object idOrName) => Uri.encodeComponent('$idOrName');
+
   /// [id] is a numeric id or a username.
-  Future<UserProfile> user(Object id) async => UserProfile.fromJson(_obj(await get('/users/$id')));
+  Future<UserProfile> user(Object id) async => UserProfile.fromJson(_obj(await get('/users/${_segment(id)}')));
 
   Future<List<Info>> userList(Object id, String what) async {
-    final data = await get('/users/$id/$what');
+    final data = await get('/users/${_segment(id)}/$what');
     return _list(data, (j) => Info.fromJson(j['info'] as Map<String, dynamic>? ?? j));
   }
 
@@ -217,10 +221,11 @@ class NerdzApi {
 
   // ---- projects ---------------------------------------------------------------------------
 
-  Future<ProjectProfile> project(Object id) async => ProjectProfile.fromJson(_obj(await get('/projects/$id')));
+  Future<ProjectProfile> project(Object id) async =>
+      ProjectProfile.fromJson(_obj(await get('/projects/${_segment(id)}')));
 
   Future<List<Info>> projectList(Object id, String what) async {
-    final data = await get('/projects/$id/$what');
+    final data = await get('/projects/${_segment(id)}/$what');
     return _list(data, (j) => Info.fromJson(j['info'] as Map<String, dynamic>? ?? j));
   }
 
@@ -482,6 +487,39 @@ class NerdzApi {
 
   /// Deletes a reaction the user uploaded: it leaves the messages too.
   Future<void> deleteReaction(String reaction) => delete('/media/reactions/$reaction');
+
+  // ---- images -----------------------------------------------------------------------------
+
+  /// Where the images that users link load from, by the address they wrote: it does not change.
+  final _imageUrls = <String, String>{};
+  final _askedImages = <String, Future<String>>{};
+
+  /// Whether the image at [url] comes from NERDZ, or is a picture of Gravatar: no host to hide from.
+  static bool _isOwnImage(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.host.isEmpty || uri.userInfo.isNotEmpty) return false;
+    if (uri.isScheme('https') && (uri.host == 'gravatar.com' || uri.host.endsWith('.gravatar.com'))) return true;
+    return [
+      Config.mediaUrl,
+      Config.siteUrl,
+    ].map(Uri.parse).any((u) => u.scheme == uri.scheme && u.authority == uri.authority);
+  }
+
+  /// What [imageUrl] answers for [url], when it is known already.
+  String? knownImageUrl(String url) => _isOwnImage(url) ? url : _imageUrls[url];
+
+  /// Where to load the image at [url], that a user wrote, from: over https, and through the proxy of
+  /// NERDZ (camo) unless the server trusts its host, so that the host does not see who looks at it.
+  Future<String> imageUrl(String url) async => knownImageUrl(url) ?? await (_askedImages[url] ??= _askImageUrl(url));
+
+  Future<String> _askImageUrl(String url) async {
+    try {
+      final address = _obj(await get('/images/proxy', {'url': url}))['url'] as String;
+      return _imageUrls[url] = address;
+    } finally {
+      unawaited(_askedImages.remove(url));
+    }
+  }
 
   // ---- media (the media host, nerdzeu/nerdz-media: /v1/media) --------------------------------
 

@@ -1,4 +1,3 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nerdz/api/models.dart';
@@ -13,6 +12,7 @@ import 'package:nerdz/ui/post_page.dart';
 import 'package:nerdz/ui/video_page.dart';
 import 'package:nerdz/widgets/codecs_bar.dart';
 import 'package:nerdz/widgets/media_window.dart';
+import 'package:nerdz/widgets/user_image.dart';
 import 'package:nerdz/widgets/video_player.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -240,7 +240,11 @@ void openImage(BuildContext context, String url) {
       body: InteractiveViewer(
         maxScale: 6,
         child: Center(
-          child: CachedNetworkImage(imageUrl: url, fit: BoxFit.contain),
+          child: UserImage(
+            url,
+            placeholder: (_) => const CircularProgressIndicator(),
+            error: (_) => const Icon(Icons.broken_image_outlined, color: Colors.white, size: 64),
+          ),
         ),
       ),
     ),
