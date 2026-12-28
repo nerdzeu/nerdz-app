@@ -1,0 +1,3 @@
+- The images that users link load over https and through NERDZ, as on the website: their hosts no longer see who looks at them.
+- The projects with a / or a ? in their name open from the mentions.
+- A link can no longer make the app ask for something else in your name.
