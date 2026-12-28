@@ -1,7 +1,7 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nerdz/nav.dart';
 import 'package:nerdz/util.dart';
+import 'package:nerdz/widgets/user_image.dart';
 
 /// Shows [child] (the image or the video at [url]) in a window over the wide layout, which fades
 /// behind it. The window is as large as [child], if there is room.
@@ -27,11 +27,10 @@ Future<void> showImageWindow(BuildContext context, String url) => showMediaWindo
     child: Center(
       widthFactor: 1,
       heightFactor: 1,
-      child: CachedNetworkImage(
-        imageUrl: url,
-        fit: BoxFit.contain,
-        placeholder: (_, _) => const Padding(padding: EdgeInsets.all(40), child: CircularProgressIndicator()),
-        errorWidget: (_, _, _) => const SizedBox(
+      child: UserImage(
+        url,
+        placeholder: (_) => const Padding(padding: EdgeInsets.all(40), child: CircularProgressIndicator()),
+        error: (_) => const SizedBox(
           width: 320,
           height: 200,
           child: EmptyState(icon: Icons.broken_image_outlined, message: 'The image does not load'),
