@@ -126,6 +126,12 @@ class SettingsPage extends StatelessWidget {
           ),
           if (app.release case final release?) ..._buildInfo(context, release),
           ListTile(
+            leading: const Icon(Icons.bug_report_outlined),
+            title: const Text('Report a bug'),
+            subtitle: const Text('In the project $issueBoard'),
+            onTap: () => openProject(context, issueBoard),
+          ),
+          ListTile(
             leading: const Icon(Icons.help_outline),
             title: const Text('FAQ and terms'),
             onTap: () => openUrl(context, '${Config.siteUrl}/faq.php'),
