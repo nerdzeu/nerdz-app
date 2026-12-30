@@ -1,0 +1,2 @@
+- Report a bug, in Settings, opens NERDZillaMobile: the new project for the bugs of the app. There they can become an issue on GitHub.
+- NERDZilla stays for the bugs of the website.
