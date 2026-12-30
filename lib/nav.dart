@@ -191,8 +191,10 @@ Future<void> openUrl(BuildContext context, String url, {bool inBrowser = false})
   }
 }
 
-/// The project where the users write the bugs.
-bool isIssueBoard(Info? board) => board != null && board.isProject && board.name == 'NERDZilla';
+/// The project where the users write the bugs of the app. Those of the website go to NERDZilla.
+const issueBoard = 'NERDZillaMobile';
+
+bool isIssueBoard(Info? board) => board != null && board.isProject && board.name == issueBoard;
 
 /// The form of a new issue of the app on GitHub, filled in with the post [p], written as [message]:
 /// who opens it sends it with their own GitHub account.

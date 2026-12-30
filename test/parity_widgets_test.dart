@@ -261,7 +261,7 @@ void main() {
   testWidgets('a bug can become an issue on GitHub, in the browser', (tester) async {
     final browser = _FakeBrowser();
     UrlLauncherPlatform.instance = browser;
-    final board = Info.fromJson(_info(106, 'NERDZilla', type: 'project'));
+    final board = Info.fromJson(_info(106, issueBoard, type: 'project'));
     final page = ComposerPage.newPost(boardType: BoardType.project, board: board);
     await _pump(tester, _opener(page));
     const text = 'the **search** & the #tags: 100% broken';
@@ -283,7 +283,7 @@ void main() {
 
   testWidgets('without a browser the page of a sent post closes', (tester) async {
     UrlLauncherPlatform.instance = _FakeBrowser()..broken = true;
-    final board = Info.fromJson(_info(106, 'NERDZilla', type: 'project'));
+    final board = Info.fromJson(_info(106, issueBoard, type: 'project'));
     await _pump(tester, _opener(ComposerPage.newPost(boardType: BoardType.project, board: board)));
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
@@ -295,9 +295,12 @@ void main() {
   });
 
   testWidgets('no issues from the other projects', (tester) async {
-    final board = Info.fromJson(_info(5, 'compilers', type: 'project'));
-    await _pump(tester, ComposerPage.newPost(boardType: BoardType.project, board: board));
-    expect(find.text('Open an issue on GitHub'), findsNothing);
+    // NERDZilla has the bugs of the website
+    for (final name in ['compilers', 'NERDZilla']) {
+      final board = Info.fromJson(_info(5, name, type: 'project'));
+      await _pump(tester, ComposerPage.newPost(key: ValueKey(name), boardType: BoardType.project, board: board));
+      expect(find.text('Open an issue on GitHub'), findsNothing);
+    }
   });
 
   test('a long bug is cut to an address GitHub takes', () {
