@@ -807,33 +807,36 @@ class _CommentTile extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      GestureDetector(
-                        onTap: () => openUser(context, c.from.id),
-                        child: Text(c.from.username, style: const TextStyle(fontWeight: FontWeight.w600)),
-                      ),
-                      const SizedBox(width: 6),
-                      Tooltip(
-                        message: fullTime(c.time),
-                        child: Text(shortTime(c.time), style: TextStyle(color: nc.muted, fontSize: 12)),
-                      ),
-                      if (c.revisions > 0) ...[
-                        const SizedBox(width: 6),
-                        InkWell(
-                          onTap: () => onMenu('history'),
-                          child: Text(
-                            'edited',
-                            style: TextStyle(color: nc.muted, fontSize: 12, decoration: TextDecoration.underline),
-                          ),
+                      // they wrap in a narrow column: the date of another year is long
+                      Expanded(
+                        child: Wrap(
+                          spacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            GestureDetector(
+                              onTap: () => openUser(context, c.from.id),
+                              child: Text(c.from.username, style: const TextStyle(fontWeight: FontWeight.w600)),
+                            ),
+                            Tooltip(
+                              message: fullTime(c.time),
+                              child: Text(shortTime(c.time), style: TextStyle(color: nc.muted, fontSize: 12)),
+                            ),
+                            if (c.revisions > 0)
+                              InkWell(
+                                onTap: () => onMenu('history'),
+                                child: Text(
+                                  'edited',
+                                  style: TextStyle(color: nc.muted, fontSize: 12, decoration: TextDecoration.underline),
+                                ),
+                              ),
+                            if (muted)
+                              Tooltip(
+                                message: "Muted: this user's comments here don't notify you",
+                                child: Icon(Icons.notifications_off_outlined, size: 13, color: nc.muted),
+                              ),
+                          ],
                         ),
-                      ],
-                      if (muted) ...[
-                        const SizedBox(width: 6),
-                        Tooltip(
-                          message: "Muted: this user's comments here don't notify you",
-                          child: Icon(Icons.notifications_off_outlined, size: 13, color: nc.muted),
-                        ),
-                      ],
-                      const Spacer(),
+                      ),
                       SizedBox(
                         height: 28,
                         child: PopupMenuButton<String>(
