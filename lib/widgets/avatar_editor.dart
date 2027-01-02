@@ -10,14 +10,17 @@ import 'package:nerdz/widgets/avatar.dart';
 import 'package:nerdz/widgets/media_upload.dart';
 import 'package:provider/provider.dart';
 
-/// The user's own avatar, with a pencil: a tap changes or removes the profile picture.
+/// The user's own avatar, or the one of a project they own, with a pencil: a tap changes or removes it.
 class AvatarEditor extends StatefulWidget {
-  const new({super.key, required this.info, this.size = 72, this.onChanged});
+  const new({super.key, required this.info, this.url, this.size = 72, this.onChanged});
 
   final Info info;
+
+  /// The address of the picture, when it is not the one of [info]: see [Avatar.url].
+  final String? url;
   final double size;
 
-  /// Called once the picture changed, besides [AppState.refreshMe].
+  /// Called once the picture changed: after [AppState.refreshMe], when it is the user's.
   final Future<void> Function()? onChanged;
 
   @override
@@ -26,6 +29,11 @@ class AvatarEditor extends StatefulWidget {
 
 class _AvatarEditorState extends State<AvatarEditor> {
   bool _busy = false;
+
+  int? get _project => widget.info.isProject ? widget.info.id : null;
+
+  /// A project without a picture has no address at all.
+  bool get _removable => widget.info.isProject ? widget.info.image.isNotEmpty : !widget.info.hasDefaultAvatar;
 
   Future<void> _menu() async {
     final remove = await showModalBottomSheet<bool>(
@@ -40,7 +48,7 @@ class _AvatarEditorState extends State<AvatarEditor> {
               title: const Text('Change picture'),
               onTap: () => Navigator.of(context).pop(false),
             ),
-            if (!widget.info.hasDefaultAvatar)
+            if (_removable)
               ListTile(
                 leading: const Icon(Icons.delete_outline),
                 title: const Text('Remove picture'),
@@ -52,7 +60,7 @@ class _AvatarEditorState extends State<AvatarEditor> {
     );
     if (remove == null || !mounted) return;
     final api = context.read<NerdzApi>();
-    await _run(remove ? api.removeAvatar : () => _pick(api));
+    await _run(remove ? () => api.removeAvatar(project: _project) : () => _pick(api));
   }
 
   /// False when the user picked nothing.
@@ -63,7 +71,7 @@ class _AvatarEditorState extends State<AvatarEditor> {
     if (length > maxImageBytes) {
       throw ApiException(413, '${file.name}: too large (max ${maxImageBytes ~/ (1024 * 1024)} MB)');
     }
-    await api.setAvatar(file.name, length, file.readAsByteStream);
+    await api.setAvatar(file.name, length, file.readAsByteStream, project: _project);
     return true;
   }
 
@@ -72,7 +80,7 @@ class _AvatarEditorState extends State<AvatarEditor> {
     setState(() => _busy = true);
     try {
       if (await change() == false) return;
-      await app.refreshMe();
+      if (_project == null) await app.refreshMe();
       await widget.onChanged?.call();
     } on Object catch (e) {
       if (mounted) showError(context, e);
@@ -85,11 +93,11 @@ class _AvatarEditorState extends State<AvatarEditor> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Tooltip(
-      message: 'Change your profile picture',
+      message: widget.info.isProject ? 'Change the picture of the project' : 'Change your profile picture',
       child: Stack(
         alignment: Alignment.center,
         children: [
-          Avatar(info: widget.info, size: widget.size, onTap: _busy ? null : () => unawaited(_menu())),
+          Avatar(info: widget.info, url: widget.url, size: widget.size, onTap: _busy ? null : () => unawaited(_menu())),
           if (_busy) const CircularProgressIndicator(strokeWidth: 3),
           Positioned(
             right: 0,

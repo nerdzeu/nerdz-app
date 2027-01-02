@@ -11,6 +11,7 @@ import 'package:nerdz/ui/composer_page.dart';
 import 'package:nerdz/ui/project_form_page.dart';
 import 'package:nerdz/util.dart';
 import 'package:nerdz/widgets/avatar.dart';
+import 'package:nerdz/widgets/avatar_editor.dart';
 import 'package:nerdz/widgets/message_view.dart';
 import 'package:nerdz/widgets/post_list.dart';
 import 'package:nerdz/widgets/report_dialog.dart';
@@ -173,6 +174,7 @@ class _ProjectPageState extends State<ProjectPage> {
 
   Widget _header(ProjectProfile p) {
     final d = p.details;
+    final photo = d?.photo.isNotEmpty ?? false ? unescapeHtml(d!.photo) : null;
     final nc = context.nc;
     final theme = Theme.of(context);
     return Card(
@@ -183,7 +185,10 @@ class _ProjectPageState extends State<ProjectPage> {
           children: [
             Row(
               children: [
-                Avatar(info: p.info, url: d?.photo.isNotEmpty ?? false ? unescapeHtml(d!.photo) : null, size: 64),
+                if (d?.owner ?? false)
+                  AvatarEditor(info: p.info, url: photo, size: 64, onChanged: _load)
+                else
+                  Avatar(info: p.info, url: photo, size: 64),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
