@@ -1,0 +1,2 @@
+- The owner of a project changes its picture from its page, as the one of the profile: no address of an image to write.
+- A new project is proposed open: anyone can write in it, unless you switch it off.
