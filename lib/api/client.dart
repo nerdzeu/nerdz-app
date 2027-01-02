@@ -540,12 +540,15 @@ class NerdzApi {
   Future<MediaFile> uploadMedia(String name, int length, Stream<List<int>> Function() open) async =>
       MediaFile.fromJson(_obj(await _sendFile('POST', '/media', name, length, open)));
 
-  /// Makes an image, given as to [uploadMedia], the profile picture of the user: its central square.
-  Future<void> setAvatar(String name, int length, Stream<List<int>> Function() open) =>
-      _sendFile('PUT', '/media/avatar', name, length, open);
+  static String _avatarPath(int? project) => project == null ? '/media/avatar' : '/media/projects/$project/avatar';
 
-  /// Removes the profile picture of the user: the default one is shown.
-  Future<void> removeAvatar() => delete('/media/avatar');
+  /// Makes an image, given as to [uploadMedia], the profile picture of the user, or the one of
+  /// [project], that the user owns: its central square.
+  Future<void> setAvatar(String name, int length, Stream<List<int>> Function() open, {int? project}) =>
+      _sendFile('PUT', _avatarPath(project), name, length, open);
+
+  /// Removes the profile picture of the user, or the one of [project]: the default one is shown.
+  Future<void> removeAvatar({int? project}) => delete(_avatarPath(project));
 
   Future<dynamic> _sendFile(
     String method,

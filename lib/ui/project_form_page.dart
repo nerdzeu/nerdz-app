@@ -13,7 +13,7 @@ import 'package:nerdz/widgets/media_upload.dart';
 import 'package:provider/provider.dart';
 
 /// Creates a project, or edits one ([project]) of which the user is the owner. Pops with the
-/// project.
+/// project. Its picture is changed from its page (AvatarEditor).
 class ProjectFormPage extends StatefulWidget {
   const new({super.key, this.project});
 
@@ -29,7 +29,6 @@ class _ProjectFormPageState extends State<ProjectFormPage> with DraftHolder {
   late final TextEditingController _description;
   late final TextEditingController _goal;
   late final TextEditingController _website;
-  late final TextEditingController _photo;
   late bool _open;
   late bool _visible;
   late bool _private;
@@ -38,7 +37,7 @@ class _ProjectFormPageState extends State<ProjectFormPage> with DraftHolder {
   bool get _creating => widget.project == null;
 
   @override
-  Iterable<TextEditingController> get draftFields => [_name, _description, _goal, _website, _photo];
+  Iterable<TextEditingController> get draftFields => [_name, _description, _goal, _website];
 
   @override
   void initState() {
@@ -49,15 +48,14 @@ class _ProjectFormPageState extends State<ProjectFormPage> with DraftHolder {
     _description = DraftController(text: editableText(d?.description ?? ''));
     _goal = TextEditingController(text: editableText(d?.goal ?? ''));
     _website = TextEditingController(text: unescapeHtml(d?.website ?? ''));
-    _photo = TextEditingController(text: unescapeHtml(d?.photo ?? ''));
-    _open = d?.open ?? false;
+    _open = d?.open ?? true;
     _visible = d?.visible ?? true;
     _private = d?.private ?? false;
   }
 
   @override
   void dispose() {
-    for (final c in [_name, _description, _goal, _website, _photo]) {
+    for (final c in [_name, _description, _goal, _website]) {
       c.dispose();
     }
     super.dispose();
@@ -68,7 +66,6 @@ class _ProjectFormPageState extends State<ProjectFormPage> with DraftHolder {
     'description': _description.text.trim(),
     'goal': _goal.text.trim(),
     'website': _website.text.trim(),
-    'photo': _photo.text.trim(),
     'open': _open,
     'visible': _visible,
     'private': _private,
@@ -148,13 +145,6 @@ class _ProjectFormPageState extends State<ProjectFormPage> with DraftHolder {
               controller: _website,
               keyboardType: TextInputType.url,
               decoration: label('Website', 'https://…'),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              key: const ValueKey('project-photo'),
-              controller: _photo,
-              keyboardType: TextInputType.url,
-              decoration: label('Photo', 'The address of an image: https://…'),
             ),
             const SizedBox(height: 8),
             SwitchListTile(

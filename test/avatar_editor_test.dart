@@ -8,10 +8,14 @@ import 'package:provider/provider.dart';
 
 class _FakeApi extends NerdzApi {
   int removed = 0;
+  int? removedFrom;
   int refreshed = 0;
 
   @override
-  Future<void> removeAvatar() async => removed++;
+  Future<void> removeAvatar({int? project}) async {
+    removed++;
+    removedFrom = project;
+  }
 
   @override
   Future<UserProfile> me() async {
@@ -19,6 +23,8 @@ class _FakeApi extends NerdzApi {
     return UserProfile.fromJson({'info': <String, Object>{}, 'personal': <String, Object>{}});
   }
 }
+
+Info _projectInfo(String image) => Info.fromJson({'id': 7, 'name': 'compilers', 'type': 'project', 'image': image});
 
 Info _info(String image) => Info.fromJson({'id': 1, 'name': 'tester', 'username': 'tester', 'image': image});
 
@@ -51,6 +57,20 @@ void main() {
     expect(find.text('Change picture'), findsOneWidget);
     await tester.tap(find.text('Remove picture'));
     await tester.pumpAndSettle();
-    expect((api.removed, api.refreshed, changed), (1, 1, 1));
+    expect((api.removed, api.removedFrom, api.refreshed, changed), (1, null, 1, 1));
+  });
+
+  testWidgets('removes the picture of a project, not the one of the user', (tester) async {
+    var changed = 0;
+    final api = await pump(tester, _projectInfo('https://example.com/a.png'), onChanged: () async => changed++);
+    await tester.tap(find.text('Remove picture'));
+    await tester.pumpAndSettle();
+    expect((api.removed, api.removedFrom, api.refreshed, changed), (1, 7, 0, 1));
+  });
+
+  testWidgets('a project without a picture has none to remove', (tester) async {
+    await pump(tester, _projectInfo(''));
+    expect(find.text('Change picture'), findsOneWidget);
+    expect(find.text('Remove picture'), findsNothing);
   });
 }
